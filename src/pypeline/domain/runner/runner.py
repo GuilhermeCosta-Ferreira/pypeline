@@ -1,6 +1,8 @@
 # ================================================================
 # 0. Section: IMPORTS
 # ================================================================
+import logging
+
 from typing import Any
 from dataclasses import dataclass, replace
 
@@ -13,6 +15,8 @@ from ..pipeline import Pipeline
 from ..pipeline.wave import Wave
 from .temp_storage import TempStorage
 from .actors import ActorRecord, Actors
+
+logger = logging.getLogger(__name__)
 
 
 # ================================================================
@@ -43,6 +47,8 @@ class Runner:
             RunnerError: If a global step finds no actor of its input class.
         """
         actors = Actors.from_files(self.loader.files(pipeline.input_settings))
+        if actors.table.is_empty():
+            logger.warning("No input files to run on")
 
         for wave in pipeline.waves:
             actors = self.run_singles(wave, actors, pipeline)
