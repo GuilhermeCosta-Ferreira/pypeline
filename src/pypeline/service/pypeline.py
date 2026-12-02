@@ -83,7 +83,8 @@ class Pypeline:
         Errors raised inside a step are not caught.
 
         Raises:
-            RunnerError: If a global step finds no actor of its input class.
+            RunnerError: If a source's path does not exist, or a global step finds no
+                actor of its input class.
             ValueError: If an actor class has no registered `ActorIO`, its `ActorIO`
                 cannot read or write a needed extension, or a saved class has no output
                 format.

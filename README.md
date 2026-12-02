@@ -233,9 +233,9 @@ global:
 input:
   load_as: {".txt": "Text"}     # extension -> actor class, for every source
   sources:
-    - path: data/batch_1        # always a folder; only its top level is read
+    - path: data/batch_1        # a folder (only its top level is read) or a single file
     - path: data/batch_2
-      # load_as: {".json": "Labels"}  # extra mappings for this folder only
+      # load_as: {".json": "Labels"}  # extra mappings for this source only
       # depth: null                   # read every subfolder (default 1: top level)
 
 steps:
@@ -254,7 +254,8 @@ output:
 ```
 
 - Each input file becomes one actor. Its extension decides the class; files with an unmapped extension are skipped.
-- A source's `depth` sets how many folder levels are read, counting the folder itself as 1 (the default); `null` reads every subfolder. Files and folders whose name starts with `.` are skipped unless `include_hidden_files` or `include_hidden_folders` is `true`.
+- A source is a folder or a single file. A path that does not exist raises `RunnerError`, and a source with no file to load logs a warning saying which extensions were expected and found.
+- For a folder, `depth` sets how many folder levels are read, counting the folder itself as 1 (the default); `null` reads every subfolder. Files and folders whose name starts with `.` are skipped unless `include_hidden_files` or `include_hidden_folders` is `true`.
 - Formats maps always go from extension to class name, in `input` and in `output` alike. One class can have several extensions; on output, it is saved once per extension.
 - A save point's own `fmts` override `output.fmts`. A step used more than once is picked with `occurrence` (counting from 1).
 - Only save points are written to `out_dir`, as `{class name}_{n}{extension}`. Everything in between lives in temporary files that are deleted when the run ends.
