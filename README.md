@@ -277,7 +277,7 @@ Steps and actor I/O are registered when their module is imported. `packages` lis
 
 The pipeline file is checked as soon as the `Pypeline` is created: unknown sections or keys, unknown step names, a step whose input class is not available at that point, or a save point naming a missing step all raise `PipelineError` before anything runs. Relative paths in the file are resolved from the current working directory.
 
-The result:
+When it ends, it prints `Saved 4 output(s) to /path/to/my_project/results`, or logs a warning if nothing was saved. The result:
 
 ```
 results/

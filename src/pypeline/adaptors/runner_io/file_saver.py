@@ -24,11 +24,12 @@ class FileSaver:
     Attributes:
         out_dir: Folder save points write into, under their `subdir` if set.
         fmts: Output formats used when a save point sets none for the class.
+        count: Outputs saved so far; one saved in several formats counts once.
     """
 
     out_dir: Path
     fmts: FormatsMap
-    _count: int = field(default=0, init=False)
+    count: int = field(default=0, init=False)
 
     def save(self, output: ActorRecord, point: SavePoint) -> None:
         """Write `output.object` once per output format of its class.
@@ -48,8 +49,8 @@ class FileSaver:
         folder.mkdir(parents=True, exist_ok=True)
         io = ActorIORegistry.get(output.class_name)
         for ext in exts:
-            io.save(output.object, folder / f"{output.class_name}_{self._count}{ext}")
-        self._count += 1
+            io.save(output.object, folder / f"{output.class_name}_{self.count}{ext}")
+        self.count += 1
 
 
 # ──────────────────────────────────────────────────────
