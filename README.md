@@ -270,9 +270,12 @@ from pypeline import Pypeline
 
 PROTOCOL_PATH: Path = Path("pipeline.yaml")
 
-pypeline = Pypeline(PROTOCOL_PATH, packages=["actor_io", "steps"])
-pypeline.run()
+if __name__ == "__main__":
+    pypeline = Pypeline(PROTOCOL_PATH, packages=["actor_io", "steps"])
+    pypeline.run()
 ```
+
+If a run is slow, `Pypeline(..., workers=4)` runs the single steps on four actors at once; the outputs are the same, but it uses more memory.
 
 Steps and actor I/O are registered when their module is imported. `packages` lists those modules by name, and `Pypeline` imports them before it reads the pipeline file, so you never import them yourself. A name can also be a package: every module inside it is imported too, so new steps are picked up without touching any `__init__.py`. Point it at the package that holds your steps and actor I/O, not at your whole project, or scripts like this `main.py` get imported (and run) as well.
 
@@ -291,7 +294,7 @@ results/
 
 ## How steps are scheduled
 
-Single steps run actor by actor; global steps need every actor at once. Pypeline cuts the steps into waves: a run of single steps, then the global steps after them. Within a wave each actor goes through all the single steps before the next one is loaded, then the global steps run. Step order is never changed, and single steps keep only one input actor in memory at a time.
+Single steps run actor by actor; global steps need every actor at once. Pypeline cuts the steps into waves: a run of single steps, then the global steps after them. Within a wave each actor goes through all the single steps before the next one is loaded, then the global steps run. Step order is never changed, and single steps keep only one input actor in memory at a time (one per worker with `workers`).
 
 ## Temporary files
 
