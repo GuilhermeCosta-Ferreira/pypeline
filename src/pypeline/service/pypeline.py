@@ -15,6 +15,7 @@ from ..adaptors import (
     FileLoader,
     FileSaver,
     FileTempStorage,
+    RichProgress,
     PipelineLoader,
 )
 from ..domain import Runner, Pipeline, PipelineBuilder
@@ -45,6 +46,8 @@ class Pypeline:
             system temp folder if `None`. Point it at a disk with enough space when
             intermediates are large. Only the per-run folder is deleted, never
             `temp_root` itself.
+        verbose: `1` (default) shows a progress bar for each phase and, at the end, how
+            many outputs were saved and where. `0` shows neither; warnings still appear.
         pipeline: The validated pipeline built from `path`.
 
     Raises:
@@ -71,6 +74,7 @@ class Pypeline:
     packages: list[str] = field(default_factory=list)
     temp_fmt: TempFileFormat = field(default_factory=PickleFormat)
     temp_root: Path | None = None
+    verbose: int = 1
     pipeline: Pipeline = field(init=False)
 
     def __post_init__(self) -> None:
@@ -82,7 +86,8 @@ class Pypeline:
         """Run every step on the input files and write the outputs the save points ask
         for.
 
-        Prints how many outputs were saved and where, or logs a warning if none were.
+        Shows progress and prints how many outputs were saved and where, unless
+        `verbose` is `0`. Logs a warning if nothing was saved.
         Intermediate files are deleted when the run ends, including when it fails.
         Errors raised inside a step are not caught.
 
@@ -97,19 +102,23 @@ class Pypeline:
         saver = FileSaver(output.out_dir, output.fmts)
 
         # 1. Runs with a temp folder that is removed even on failure
-        with tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp:
+        with (
+            tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp,
+            RichProgress(enabled=self.verbose > 0) as progress,
+        ):
             runner = Runner(
                 loader=FileLoader(temp_fmt=self.temp_fmt),
                 saver=saver,
                 temp_storage=FileTempStorage(root=Path(tmp), fmt=self.temp_fmt),
+                progress=progress,
             )
             runner.run(self.pipeline)
 
         # 2. Says where the results are
-        if saver.count:
-            print(f"Saved {saver.count} output(s) to {output.out_dir.resolve()}")
-        else:
+        if not saver.count:
             logger.warning("The run finished but saved nothing")
+        elif self.verbose > 0:
+            print(f"Saved {saver.count} output(s) to {output.out_dir.resolve()}")
 
 
 # ──────────────────────────────────────────────────────

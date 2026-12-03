@@ -11,6 +11,7 @@ from pypeline.errors import RunnerError
 from ..step import Step
 from .saver import Saver
 from .loader import Loader
+from .progress import Progress
 from ..pipeline import Pipeline
 from ..pipeline.wave import Wave
 from .temp_storage import TempStorage
@@ -31,11 +32,13 @@ class Runner:
         loader: Lists input files and reads actors from disk.
         saver: Writes step outputs for each save point.
         temp_storage: Holds actors between phases; cleared when the run ends.
+        progress: Told which phase and step are running.
     """
 
     loader: Loader
     saver: Saver
     temp_storage: TempStorage
+    progress: Progress
 
     def run(self, pipeline: Pipeline) -> None:
         """Run every step of `pipeline` on the input files, wave by wave.
@@ -50,35 +53,43 @@ class Runner:
         if actors.table.is_empty():
             logger.warning("No input files to run on")
 
-        for wave in pipeline.waves:
-            actors = self.run_singles(wave, actors, pipeline)
-            actors = self.run_globals(wave, actors, pipeline)
+        for number, wave in enumerate(pipeline.waves, start=1):
+            label = f"Wave {number}/{len(pipeline.waves)}"
+            actors = self.run_singles(wave, actors, pipeline, label)
+            actors = self.run_globals(wave, actors, pipeline, label)
 
         self.temp_storage.clear()
 
     # ================================================================
     # 2. Section: Singles and Globals
     # ================================================================
-    def run_singles(self, wave: Wave, actors: Actors, pipeline: Pipeline) -> Actors:
+    def run_singles(
+        self, wave: Wave, actors: Actors, pipeline: Pipeline, label: str
+    ) -> Actors:
         # 0. Makes sure we have singles to run
         if not wave.single_steps:
             return actors
 
         # 1. Runs all the steps on each actor, keeping only references
         next_actors = []
+        self.progress.start(f"{label} · singles", len(actors.table))
         for actor in actors:
             next_actors.extend(
                 self._store(a) for a in self.run_item(wave, pipeline, actor)
             )
+            self.progress.advance()
 
         return Actors.from_records(next_actors)
 
-    def run_globals(self, wave: Wave, actors: Actors, pipeline: Pipeline) -> Actors:
+    def run_globals(
+        self, wave: Wave, actors: Actors, pipeline: Pipeline, label: str
+    ) -> Actors:
         if not wave.global_steps:
             return actors
 
         # 1. Gets all actors, but only records (initial state)
         live_actors = list(actors)
+        self.progress.start(f"{label} · globals", len(wave.global_steps))
 
         for idx, step in wave.global_steps:
             # 2. Checks nothing broke
@@ -98,6 +109,7 @@ class Runner:
             live_actors = others if step.mutable else others + targets
             if result_record is not None:
                 live_actors.append(self._store(result_record))
+            self.progress.advance()
 
         return Actors.from_records(live_actors)
 
@@ -138,6 +150,7 @@ class Runner:
     def _apply(
         self, pipeline: Pipeline, idx: int, step: Step, data: Any
     ) -> ActorRecord | None:
+        self.progress.step(pipeline.steps_names[idx])
         output = step.apply(data)
         if output is None:
             return None
