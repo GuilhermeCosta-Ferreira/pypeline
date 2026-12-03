@@ -95,7 +95,9 @@ class FileSaver:
 
     def archive(self, ext: str, keep_files: bool) -> Path:
         """Pack what this run saved into one file next to `out_dir` and return its path;
-        unless `keep_files`, delete the packed files. Anything else in `out_dir` is left alone.
+        unless `keep_files`, delete the packed files.
+
+        Anything else in `out_dir` is left alone.
         """
         out_dir = self.out_dir.resolve()
         target = out_dir.with_name(f"{out_dir.name}{ext}")
@@ -139,7 +141,8 @@ def list_files(paths: list[Path]) -> list[Path]:
 
 
 def remove_empty_folders(folder: Path, root: Path) -> None:
-    """Remove `folder` and its parents up to `root`, stopping at one that is not empty."""
+    """Remove `folder` and its parents up to `root`, stopping at one that is not
+    empty."""
     while folder.is_relative_to(root) and not any(folder.iterdir()):
         folder.rmdir()
         folder = folder.parent
