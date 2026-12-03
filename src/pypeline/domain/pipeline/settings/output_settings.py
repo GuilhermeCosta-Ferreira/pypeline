@@ -4,6 +4,7 @@
 from pathlib import Path
 from dataclasses import dataclass, field
 
+from .compress import Compress
 from .save_point import SavePoint, FormatsMap
 
 
@@ -19,9 +20,11 @@ class OutputSettings:
         fmts: Not used yet.
         save_all_intermediates: Not used yet.
         save_points: Step outputs to save. Allos for specific intermediate checkpoints
+        compress: How to pack the outputs when the run ends; no archive if `None`.
     """
 
     out_dir: Path
     fmts: FormatsMap
     save_all_intermediates: bool
     save_points: list[SavePoint] = field(default_factory=list)
+    compress: Compress | None = None

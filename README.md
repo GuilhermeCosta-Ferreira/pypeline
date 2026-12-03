@@ -247,6 +247,7 @@ output:
   out_dir: results
   fmts: {".txt": "Text", ".json": "TextStats"}  # extension -> actor class
   save_all_intermediates: false # not used yet, but required
+  # compress: {fmt: .zip}       # also zip the outputs; keep_files: false keeps only the zip
   save_points:
     - after: shout              # save this step's output
       subdir: shouted           # inside out_dir

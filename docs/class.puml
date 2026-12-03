@@ -152,9 +152,16 @@ package "Model Domain Layer" #FFF8E1 {
                 + fmts: FormatsMap
                 + save_all_intermediates: bool
                 + save_points: list[SavePoint]
-
+                + compress: Compress | None
             }
             OutputSettings o-- SavePoint
+            OutputSettings --> Compress
+
+
+            class Compress <<implemented>> {
+                + fmt: str
+                + keep_files: bool
+            }
 
 
             class SavePoint <<implemented>> {
@@ -285,6 +292,9 @@ package "Adapter Layer" #E3F2FD {
             + out_dir: Path
             + fmts: FormatsMap
             + count: int
+            - _paths: list[Path]
+
+            + archive(ext: str, keep_files: bool): Path
         }
         FileSaver --|> Saver
 
@@ -343,7 +353,31 @@ package "Adapter Layer" #E3F2FD {
         PickleFormat --|> TempFileFormat
     }
     FileTempStorage --> TempFileFormat
+
+
+    package "Archive Formats"{
+        class ArchiveRegistry <<implemented>> {
+        }
+        ArchiveRegistry --|> Registry
+
+
+        interface ArchiveFormat <<implemented>> {
+            + write(files: list[Path], root: Path, path: Path): None
+        }
+
+
+        class ZipFormat <<implemented>> {
+        }
+        ZipFormat --|> ArchiveFormat
+    }
+    !if ($SHOW_DEPENDENCIES == 1)
+        FileSaver ..>  ArchiveRegistry
+        FileSaver ..>  ArchiveFormat
+    !endif
 }
 Pypeline --> TempFileFormat
+!if ($SHOW_DEPENDENCIES == 1)
+    Pypeline ..> ArchiveRegistry
+!endif
 
 @enduml

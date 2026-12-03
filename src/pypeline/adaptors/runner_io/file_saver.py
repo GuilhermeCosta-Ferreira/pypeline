@@ -1,14 +1,17 @@
 # ================================================================
 # 0. Section: IMPORTS
 # ================================================================
+import shutil
+
 from pathlib import Path
 from dataclasses import dataclass, field
 
 from pypeline.types import FormatsMap
 
+from ..actor_io import ActorIORegistry
 from ...domain.runner import ActorRecord
 from ...domain.pipeline import SavePoint
-from ..actor_io import ActorIORegistry
+from ..archive_formats import ArchiveRegistry
 
 
 # ================================================================
@@ -30,6 +33,7 @@ class FileSaver:
     out_dir: Path
     fmts: FormatsMap
     count: int = field(default=0, init=False)
+    _paths: list[Path] = field(default_factory=list, init=False)
 
     def save(self, output: ActorRecord, point: SavePoint) -> None:
         """Write `output.object` once per output format of its class.
@@ -49,8 +53,36 @@ class FileSaver:
         folder.mkdir(parents=True, exist_ok=True)
         io = ActorIORegistry.get(output.class_name)
         for ext in exts:
-            io.save(output.object, folder / f"{output.class_name}_{self.count}{ext}")
+            path = folder / f"{output.class_name}_{self.count}{ext}"
+            io.save(output.object, path)
+            self._paths.append(path.resolve())
         self.count += 1
+
+    def archive(self, ext: str, keep_files: bool) -> Path:
+        """Pack what this run saved into one file next to `out_dir` and return its path;
+        unless `keep_files`, delete the packed files. Anything else in `out_dir` is left alone.
+        """
+        out_dir = self.out_dir.resolve()
+        target = out_dir.with_name(f"{out_dir.name}{ext}")
+        partial = out_dir.with_name(f"{out_dir.name}.partial{ext}")
+
+        # 1. Replaces an older archive only once the new one is complete
+        try:
+            files = list_files(self._paths)
+            ArchiveRegistry.get(ext).write(files, out_dir.parent, partial)
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
+
+        # 2. Deletes only what was packed, then the folders left empty
+        if not keep_files:
+            for path in self._paths:
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+                remove_empty_folders(path.parent, out_dir)
+        return target
 
 
 # ──────────────────────────────────────────────────────
@@ -58,3 +90,21 @@ class FileSaver:
 # ──────────────────────────────────────────────────────
 def extensions(fmts: FormatsMap, class_name: str) -> list[str]:
     return [ext for ext, name in fmts.items() if name == class_name]
+
+
+def list_files(paths: list[Path]) -> list[Path]:
+    """`paths` with each folder replaced by the files inside it."""
+    files: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            files.extend(sorted(p for p in path.rglob("*") if p.is_file()))
+        else:
+            files.append(path)
+    return files
+
+
+def remove_empty_folders(folder: Path, root: Path) -> None:
+    """Remove `folder` and its parents up to `root`, stopping at one that is not empty."""
+    while folder.is_relative_to(root) and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent
