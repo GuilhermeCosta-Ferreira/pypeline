@@ -93,6 +93,10 @@ class FileSaver:
             self.count += 1
         shutil.rmtree(worker.staging)
 
+    def discard(self, worker: Self) -> None:
+        if worker.staging:
+            shutil.rmtree(worker.staging, ignore_errors=True)
+
     def archive(self, ext: str, keep_files: bool) -> Path:
         """Pack what this run saved into one file next to `out_dir` and return its path;
         unless `keep_files`, delete the packed files.

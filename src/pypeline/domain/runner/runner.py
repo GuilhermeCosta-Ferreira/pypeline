@@ -5,13 +5,14 @@ import logging
 
 from typing import Any
 from dataclasses import dataclass, replace
+from concurrent.futures import BrokenExecutor, Executor, as_completed, wait
 
 from pypeline.errors import RunnerError
 
 from ..step import Step
 from .saver import Saver
 from .loader import Loader
-from .progress import Progress
+from .progress import NoProgress, Progress
 from ..pipeline import Pipeline
 from ..pipeline.wave import Wave
 from .temp_storage import TempStorage
@@ -33,12 +34,14 @@ class Runner:
         saver: Writes step outputs for each save point.
         temp_storage: Holds actors between phases; cleared when the run ends.
         progress: Told which phase and step are running.
+        executor: Runs single steps on several actors at once; one by one if `None`.
     """
 
     loader: Loader
     saver: Saver
     temp_storage: TempStorage
     progress: Progress
+    executor: Executor | None = None
 
     def run(self, pipeline: Pipeline) -> None:
         """Run every step of `pipeline` on the input files, wave by wave.
@@ -47,7 +50,8 @@ class Runner:
         actors at once. Outputs are written only where save points ask for them.
 
         Raises:
-            RunnerError: If a global step finds no actor of its input class.
+            RunnerError: If a global step finds no actor of its input class, or a worker
+                of `executor` dies.
         """
         actors = Actors.from_files(self.loader.files(pipeline.input_settings))
         if actors.table.is_empty():
@@ -71,12 +75,13 @@ class Runner:
             return actors
 
         # 1. Runs all the steps on each actor, keeping only references
-        next_actors = []
         self.progress.start(f"{label} · singles", len(actors.table))
+        if self.executor:
+            return self.run_parallel(self.executor, wave, actors, pipeline)
+
+        next_actors = []
         for actor in actors:
-            next_actors.extend(
-                self._store(a) for a in self.run_item(wave, pipeline, actor)
-            )
+            next_actors.extend(self.run_stored(wave, pipeline, actor))
             self.progress.advance()
 
         return Actors.from_records(next_actors)
@@ -116,6 +121,54 @@ class Runner:
     # ──────────────────────────────────────────────────────
     # 1.1 Subsection: Singles main Foundation
     # ──────────────────────────────────────────────────────
+    def run_stored(
+        self, wave: Wave, pipeline: Pipeline, actor: ActorRecord
+    ) -> list[ActorRecord]:
+        return [self._store(a) for a in self.run_item(wave, pipeline, actor)]
+
+    def run_worker(
+        self, wave: Wave, pipeline: Pipeline, actor: ActorRecord
+    ) -> tuple[list[ActorRecord], Saver]:
+        """`run_stored` inside a worker; its saver may be a copy, so it is returned."""
+        return self.run_stored(wave, pipeline, actor), self.saver
+
+    def run_parallel(
+        self, executor: Executor, wave: Wave, actors: Actors, pipeline: Pipeline
+    ) -> Actors:
+        # 1. Gives each actor a runner of its own, so nothing is shared
+        runners = [self._for_worker() for _ in actors]
+        futures = [
+            executor.submit(runner.run_worker, wave, pipeline, actor)
+            for runner, actor in zip(runners, actors)
+        ]
+
+        # 2. Merges in input order, each as soon as all the ones before it are done
+        next_actors: list[ActorRecord] = []
+        merged = 0
+        try:
+            for future in as_completed(futures):
+                future.result()  # raises as soon as one actor fails
+                self.progress.advance()
+                while merged < len(futures) and futures[merged].done():
+                    records, saver = futures[merged].result()
+                    self.saver.merge(saver)
+                    next_actors.extend(records)
+                    merged += 1
+        except BrokenExecutor as error:
+            raise RunnerError(
+                "A worker process died: see the error it printed above, or, if there is "
+                "none, it may have run out of memory"
+            ) from error
+        finally:
+            # 3. On failure, stops the rest and deletes what they saved
+            for future in futures[merged:]:
+                future.cancel()
+            wait(futures)
+            for runner in runners[merged:]:
+                self.saver.discard(runner.saver)
+
+        return Actors.from_records(next_actors)
+
     def run_item(
         self, wave: Wave, pipeline: Pipeline, actor: ActorRecord
     ) -> list[ActorRecord]:
@@ -142,6 +195,15 @@ class Runner:
     # ──────────────────────────────────────────────────────
     # 1.2 Subsection: Helper Functions
     # ──────────────────────────────────────────────────────
+    def _for_worker(self) -> Runner:
+        return replace(
+            self,
+            saver=self.saver.for_worker(),
+            temp_storage=self.temp_storage.for_worker(),
+            progress=NoProgress(),
+            executor=None,
+        )
+
     def _store(self, actor: ActorRecord) -> ActorRecord:
         if actor.path is not None:  # already on disk
             return replace(actor, object=None)
