@@ -322,6 +322,22 @@ Pypeline(Path("pipeline.yaml"), temp_fmt=GzipPickleFormat()).run()
 
 `temp_root` sets the folder the per-run temporary folder is created in (the system default otherwise). Pypeline only deletes the per-run folder, never `temp_root` itself.
 
+## Plotting in a step on macOS
+
+With matplotlib's default macOS backend, a single step that calls `plt.show()` brings back every figure you already closed each time it shows a new one. This comes from matplotlib, not from Pypeline: any loop that calls `plt.show()` does the same, and `plt.close(fig)` does not help. Use the Qt backend instead. Install it in your project:
+
+```bash
+poetry add pyside6-essentials
+```
+
+Then select it at the top of the script that runs the pipeline, before anything imports `pyplot`:
+
+```python
+import matplotlib
+
+matplotlib.use("QtAgg")
+```
+
 # License
 
 Pypeline is licensed under the [GNU Affero General Public License v3.0](LICENSE).
