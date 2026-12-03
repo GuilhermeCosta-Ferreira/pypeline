@@ -218,6 +218,8 @@ package "Model Domain Layer" #FFF8E1 {
 
         interface Saver <<implemented>> {
             + save(output: ActorRecord, point: SavePoint): None
+            + for_worker(): Saver
+            + merge(worker: Saver): None
         }
         !if ($SHOW_DEPENDENCIES == 1)
             Saver ..>  ActorRecord
@@ -228,6 +230,7 @@ package "Model Domain Layer" #FFF8E1 {
         interface TempStorage <<implemented>> {
             + put(actor: ActorRecord): Path
             + clear(): None
+            + for_worker(): TempStorage
         }
         !if ($SHOW_DEPENDENCIES == 1)
             TempStorage ..>  ActorRecord
@@ -292,7 +295,9 @@ package "Adapter Layer" #E3F2FD {
             + out_dir: Path
             + fmts: FormatsMap
             + count: int
-            - _paths: list[Path]
+            + paths: list[Path]
+            + staging: Path | None
+            + staged: list[tuple[Path, str]]
 
             + archive(ext: str, keep_files: bool): Path
         }
