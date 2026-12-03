@@ -1,15 +1,19 @@
 # ================================================================
 # 0. Section: IMPORTS
 # ================================================================
+import os
 import logging
 import pkgutil
 import tempfile
 import importlib
+import multiprocessing
 
 from pathlib import Path
+from contextlib import nullcontext
 from dataclasses import dataclass, field
+from concurrent.futures import ProcessPoolExecutor
 
-from pypeline.errors import PipelineError
+from pypeline.errors import PipelineError, RunnerError
 
 from ..adaptors import (
     TempFileFormat,
@@ -49,6 +53,12 @@ class Pypeline:
             system temp folder if `None`. Point it at a disk with enough space when
             intermediates are large. Only the per-run folder is deleted, never
             `temp_root` itself.
+        workers: How many actors the single steps work on at once, each in its own
+            process; `1` (default) uses none and `-1` one per core. It is capped at the
+            number of cores. The outputs are the same for any number, but memory grows
+            with it, as each worker loads its own actor. Above `1`, steps must be
+            picklable and the script must call `run` under
+            `if __name__ == "__main__":`, since every process imports the script again.
         verbose: `1` (default) shows a progress bar for each phase and, at the end, how
             many outputs were saved and where. `0` shows neither; warnings still appear.
         pipeline: The validated pipeline built from `path`.
@@ -59,6 +69,7 @@ class Pypeline:
         PipelineError: If the file is not a mapping of sections, or a section, step or
             save point is invalid, or the steps cannot run in the given order, or the
             archive format is not registered.
+        ValueError: If `workers` is neither `-1` nor at least `1`.
 
     Examples:
         >>> pypeline = Pypeline(Path("denoise.yaml"), packages=["my_project.steps"])
@@ -78,10 +89,14 @@ class Pypeline:
     packages: list[str] = field(default_factory=list)
     temp_fmt: TempFileFormat = field(default_factory=PickleFormat)
     temp_root: Path | None = None
+    workers: int = 1
     verbose: int = 1
     pipeline: Pipeline = field(init=False)
 
     def __post_init__(self) -> None:
+        if self.workers < 1 and self.workers != -1:
+            raise ValueError(f"workers must be -1 or at least 1, got {self.workers}")
+
         import_packages(self.packages)
         draft = PipelineLoader().read(self.path)
         self.pipeline = PipelineBuilder().build(draft)
@@ -100,11 +115,13 @@ class Pypeline:
 
         Raises:
             RunnerError: If a source's path does not exist, or a global step finds no
-                actor of its input class.
+                actor of its input class, or a worker process dies, or `workers` is used
+                without `if __name__ == "__main__":`.
             ValueError: If an actor class has no registered `ActorIO`, its `ActorIO`
                 cannot read or write a needed extension, or a saved class has no output
                 format.
         """
+        check_main_guard()
         output = self.pipeline.output_settings
         compress = output.compress
         saver = FileSaver(output.out_dir, output.fmts)
@@ -114,12 +131,14 @@ class Pypeline:
         with (
             tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp,
             RichProgress(enabled=self.verbose > 0) as progress,
+            worker_pool(self.workers, self.packages) as executor,
         ):
             runner = Runner(
                 loader=FileLoader(temp_fmt=self.temp_fmt),
                 saver=saver,
                 temp_storage=FileTempStorage(root=Path(tmp), fmt=self.temp_fmt),
                 progress=progress,
+                executor=executor,
             )
             runner.run(self.pipeline)
 
@@ -146,6 +165,30 @@ def import_packages(names: list[str]) -> None:
         if hasattr(module, "__path__"):
             for info in pkgutil.walk_packages(module.__path__, prefix=f"{name}."):
                 importlib.import_module(info.name)
+
+
+def worker_pool(
+    workers: int, packages: list[str]
+) -> ProcessPoolExecutor | nullcontext[None]:
+    """Pool for `workers` processes, or a context giving `None` if one is enough."""
+    cores = os.process_cpu_count() or 1
+    count = cores if workers == -1 else min(workers, cores)
+    if count == 1:
+        return nullcontext()
+    return ProcessPoolExecutor(
+        count,
+        mp_context=multiprocessing.get_context("spawn"),
+        initializer=import_packages,  # fills the registries, empty in a new process
+        initargs=(packages,),
+    )
+
+
+def check_main_guard() -> None:
+    """Raise `RunnerError` if a starting worker process is running the user's script."""
+    if getattr(multiprocessing.current_process(), "_inheriting", False):
+        raise RunnerError(
+            'With `workers` above 1, call `run` under `if __name__ == "__main__":`'
+        )
 
 
 def check_archive_format(pipeline: Pipeline) -> None:
