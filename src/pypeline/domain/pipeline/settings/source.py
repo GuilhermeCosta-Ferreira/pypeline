@@ -12,11 +12,12 @@ from pypeline.types import FormatsMap
 # ================================================================
 @dataclass(frozen=True)
 class Source:
-    """One input folder.
+    """One input folder or file.
 
     Attributes:
-        path: Folder to read files from; never a single file.
-        load_as: Extra extension to actor class mappings for this folder only.
+        path: Folder to read files from, or a single file. The settings below `load_as`
+            only apply to folders.
+        load_as: Extra extension to actor class mappings for this source only.
         depth: How many folder levels to read, counting `path` itself as 1. `None`
             reads every subfolder.
         include_hidden_folders: Also read folders whose name starts with `.`.

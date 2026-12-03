@@ -18,7 +18,7 @@ class InputSettings:
 
     Attributes:
         load_as: Extension to actor class name, for every source.
-        sources: Folders to read input files from.
+        sources: Folders or files to read input files from.
     """
 
     load_as: FormatsMap

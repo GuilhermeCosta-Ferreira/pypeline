@@ -1,6 +1,7 @@
 # ================================================================
 # 0. Section: IMPORTS
 # ================================================================
+import logging
 import pkgutil
 import tempfile
 import importlib
@@ -17,6 +18,8 @@ from ..adaptors import (
     PipelineLoader,
 )
 from ..domain import Runner, Pipeline, PipelineBuilder
+
+logger = logging.getLogger(__name__)
 
 
 # ================================================================
@@ -79,25 +82,34 @@ class Pypeline:
         """Run every step on the input files and write the outputs the save points ask
         for.
 
+        Prints how many outputs were saved and where, or logs a warning if none were.
         Intermediate files are deleted when the run ends, including when it fails.
         Errors raised inside a step are not caught.
 
         Raises:
-            RunnerError: If a global step finds no actor of its input class.
+            RunnerError: If a source's path does not exist, or a global step finds no
+                actor of its input class.
             ValueError: If an actor class has no registered `ActorIO`, its `ActorIO`
                 cannot read or write a needed extension, or a saved class has no output
                 format.
         """
+        output = self.pipeline.output_settings
+        saver = FileSaver(output.out_dir, output.fmts)
+
+        # 1. Runs with a temp folder that is removed even on failure
         with tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp:
             runner = Runner(
                 loader=FileLoader(temp_fmt=self.temp_fmt),
-                saver=FileSaver(
-                    self.pipeline.output_settings.out_dir,
-                    self.pipeline.output_settings.fmts,
-                ),
+                saver=saver,
                 temp_storage=FileTempStorage(root=Path(tmp), fmt=self.temp_fmt),
             )
             runner.run(self.pipeline)
+
+        # 2. Says where the results are
+        if saver.count:
+            print(f"Saved {saver.count} output(s) to {output.out_dir.resolve()}")
+        else:
+            logger.warning("The run finished but saved nothing")
 
 
 # ──────────────────────────────────────────────────────
