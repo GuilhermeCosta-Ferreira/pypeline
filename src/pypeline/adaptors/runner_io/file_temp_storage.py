@@ -3,6 +3,8 @@
 # ================================================================
 import shutil
 
+from uuid import uuid4
+from typing import Self
 from pathlib import Path
 from dataclasses import dataclass, field
 
@@ -39,3 +41,6 @@ class FileTempStorage(TempStorage):
 
     def clear(self) -> None:
         shutil.rmtree(self.root, ignore_errors=True)
+
+    def for_worker(self) -> Self:
+        return type(self)(self.root / uuid4().hex, self.fmt)

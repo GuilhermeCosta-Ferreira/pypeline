@@ -2,7 +2,7 @@
 # 0. Section: IMPORTS
 # ================================================================
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Self
 
 from .actors import ActorRecord
 
@@ -19,3 +19,8 @@ class TempStorage(Protocol):
 
     def clear(self) -> None:
         """Delete everything `put` wrote during the run."""
+
+    def for_worker(self) -> Self:
+        """Return a storage for one worker, sharing nothing with this one but still
+        deleted by this one's `clear`."""
+        ...

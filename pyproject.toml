@@ -58,6 +58,7 @@ disable = [
 ]
 [tool.pylint.design]
 min-public-methods = 1
+max-attributes = 10
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

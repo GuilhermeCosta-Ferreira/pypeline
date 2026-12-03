@@ -16,6 +16,8 @@ class ArchiveFormat(Protocol):
 
     def write(self, files: list[Path], root: Path, path: Path) -> None:
         """Write `files` into a new archive at `path`, each named by its path relative
-        to `root`. Raise if any cannot be added: the originals may be deleted after.
+        to `root`.
+
+        Raise if any cannot be added: the originals may be deleted after.
         """
         ...
