@@ -9,9 +9,12 @@ import importlib
 from pathlib import Path
 from dataclasses import dataclass, field
 
+from pypeline.errors import PipelineError
+
 from ..adaptors import (
     TempFileFormat,
     PickleFormat,
+    ArchiveRegistry,
     FileLoader,
     FileSaver,
     FileTempStorage,
@@ -54,7 +57,8 @@ class Pypeline:
         ModuleNotFoundError: If a name in `packages` cannot be imported.
         FileNotFoundError: If `path` does not exist.
         PipelineError: If the file is not a mapping of sections, or a section, step or
-            save point is invalid, or the steps cannot run in the given order.
+            save point is invalid, or the steps cannot run in the given order, or the
+            archive format is not registered.
 
     Examples:
         >>> pypeline = Pypeline(Path("denoise.yaml"), packages=["my_project.steps"])
@@ -81,6 +85,7 @@ class Pypeline:
         import_packages(self.packages)
         draft = PipelineLoader().read(self.path)
         self.pipeline = PipelineBuilder().build(draft)
+        check_archive_format(self.pipeline)
 
     def run(self) -> None:
         """Run every step on the input files and write the outputs the save points ask
@@ -88,6 +93,8 @@ class Pypeline:
 
         Shows progress and prints how many outputs were saved and where, unless
         `verbose` is `0`. Logs a warning if nothing was saved.
+        If the pipeline file sets `compress`, the outputs are archived once every step
+        has run.
         Intermediate files are deleted when the run ends, including when it fails.
         Errors raised inside a step are not caught.
 
@@ -99,7 +106,9 @@ class Pypeline:
                 format.
         """
         output = self.pipeline.output_settings
+        compress = output.compress
         saver = FileSaver(output.out_dir, output.fmts)
+        saved_to = output.out_dir.resolve()
 
         # 1. Runs with a temp folder that is removed even on failure
         with (
@@ -114,11 +123,17 @@ class Pypeline:
             )
             runner.run(self.pipeline)
 
-        # 2. Says where the results are
+            # 2. Packs the outputs once they are all saved
+            if compress and saver.count:
+                progress.start("Compressing", 1)
+                saved_to = saver.archive(compress.fmt, compress.keep_files)
+                progress.advance()
+
+        # 3. Says where the results are
         if not saver.count:
             logger.warning("The run finished but saved nothing")
         elif self.verbose > 0:
-            print(f"Saved {saver.count} output(s) to {output.out_dir.resolve()}")
+            print(f"Saved {saver.count} output(s) to {saved_to}")
 
 
 # ──────────────────────────────────────────────────────
@@ -131,3 +146,14 @@ def import_packages(names: list[str]) -> None:
         if hasattr(module, "__path__"):
             for info in pkgutil.walk_packages(module.__path__, prefix=f"{name}."):
                 importlib.import_module(info.name)
+
+
+def check_archive_format(pipeline: Pipeline) -> None:
+    """Raise `PipelineError` if `compress` names a format that is not registered; the
+    domain cannot see the archive formats, so `PipelineBuilder` cannot check it."""
+    compress = pipeline.output_settings.compress
+    if compress and not ArchiveRegistry.has(compress.fmt):
+        raise PipelineError(
+            f"[output.compress] unknown format {compress.fmt!r}. "
+            f"Registered: {sorted(ArchiveRegistry.known_keys())}"
+        )
