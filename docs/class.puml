@@ -42,6 +42,7 @@ package "Service Layer" #E8F5E9 {
         + packages: list[str]
         + temp_fmt: TempFileFormat
         + temp_root: Path | None
+        + workers: int
         + verbose: int
         + pipeline: Pipeline
 
@@ -200,10 +201,13 @@ package "Model Domain Layer" #FFF8E1 {
             + loader: Loader
             + temp_storage: TempStorage
             + progress: Progress
+            + executor: Executor | None
 
             + run(pipeline: Pipeline): None
             + run_singles(wave: Wave, actors: Actors, pipeline: Pipeline, label: str): Actors
             + run_globals(wave: Wave, actors: Actors, pipeline: Pipeline, label: str): Actors
+            + run_stored(wave: Wave, pipeline: Pipeline, actor: ActorRecord): list[ActorRecord]
+            + run_worker(wave: Wave, pipeline: Pipeline, actor: ActorRecord): tuple[list[ActorRecord], Saver]
             + run_item(wave: Wave, pipeline: Pipeline, actor: ActorRecord): list[ActorRecord]
         }
         Runner --> Saver
@@ -220,6 +224,7 @@ package "Model Domain Layer" #FFF8E1 {
             + save(output: ActorRecord, point: SavePoint): None
             + for_worker(): Saver
             + merge(worker: Saver): None
+            + discard(worker: Saver): None
         }
         !if ($SHOW_DEPENDENCIES == 1)
             Saver ..>  ActorRecord
@@ -252,6 +257,11 @@ package "Model Domain Layer" #FFF8E1 {
             + step(name: str): None
             + advance(): None
         }
+
+
+        class NoProgress <<implemented>> {
+        }
+        NoProgress --|> Progress
 
 
         class Actors <<implemented>> {
