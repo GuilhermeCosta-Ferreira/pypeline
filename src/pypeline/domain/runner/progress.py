@@ -20,3 +20,7 @@ class Progress(Protocol):
     def advance(self) -> None:
         """Count one unit of the phase as done; no step is running until the next
         `step`."""
+
+
+class NoProgress(Progress):
+    """`Progress` that shows nothing, for the runners inside workers."""
