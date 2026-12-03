@@ -23,3 +23,6 @@ class Saver(Protocol):
 
     def merge(self, worker: Self) -> None:
         """Take over what `worker` saved, as if it had been saved here now."""
+
+    def discard(self, worker: Self) -> None:
+        """Delete what `worker` saved and was never merged."""
