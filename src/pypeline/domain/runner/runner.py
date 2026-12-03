@@ -64,14 +64,12 @@ class Runner:
         if not wave.single_steps:
             return actors
 
-        # 1. Runs for each actor all the steps
+        # 1. Runs all the steps on each actor, keeping only references
         next_actors = []
         for actor in actors:
-            actors_out = self.run_item(wave, pipeline, actor)
-
-            # 2. Saves all the temps
-            for actor_out in actors_out:
-                next_actors.append(self._store(actor_out))
+            next_actors.extend(
+                self._store(a) for a in self.run_item(wave, pipeline, actor)
+            )
 
         return Actors.from_records(next_actors)
 
@@ -92,8 +90,9 @@ class Runner:
                 )
 
             # 3. Builds a new record from loaded actors
-            inputs = [self.loader.load(a) for a in targets]
-            result_record = self._apply(pipeline, idx, step, [a.object for a in inputs])
+            objects = [self.loader.load(a).object for a in targets]
+            result_record = self._apply(pipeline, idx, step, objects)
+            del objects
 
             # 4. Updates the list
             live_actors = others if step.mutable else others + targets
@@ -133,7 +132,7 @@ class Runner:
     # ──────────────────────────────────────────────────────
     def _store(self, actor: ActorRecord) -> ActorRecord:
         if actor.path is not None:  # already on disk
-            return actor
+            return replace(actor, object=None)
         return replace(actor, path=self.temp_storage.put(actor), object=None)
 
     def _apply(
