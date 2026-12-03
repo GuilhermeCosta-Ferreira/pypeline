@@ -43,6 +43,7 @@ package "Service Layer" #E8F5E9 {
         + temp_fmt: TempFileFormat
         + temp_root: Path | None
         + workers: int
+        + backend: Backend
         + verbose: int
         + pipeline: Pipeline
 
