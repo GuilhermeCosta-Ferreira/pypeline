@@ -20,7 +20,7 @@ class RunStats:
         inputs: Input files of the run.
         steps: Step index to the seconds each of its runs took.
         overhead: Task outside the steps (e.g. `loading`, `saving`) to its total seconds.
-        temp_bytes: Size of the temp files the run wrote.
+        temp_bytes: Size of the temp files the run wrote; `None` if it did not finish.
     """
 
     inputs: list[Path] = field(default_factory=list)
@@ -30,7 +30,7 @@ class RunStats:
     overhead: defaultdict[str, float] = field(
         default_factory=lambda: defaultdict(float)
     )
-    temp_bytes: int = 0
+    temp_bytes: int | None = None
 
     @contextmanager
     def time_step(self, idx: int) -> Generator[None]:

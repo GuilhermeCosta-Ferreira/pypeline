@@ -89,6 +89,7 @@ class RunReport:
     def summary(self, error: BaseException | None) -> str:
         took = format_time((datetime.now() - self.started).total_seconds())
         name = self.pipeline.global_settings.pipeline_name
+        temp_bytes = self.stats.temp_bytes
         saved_to = self.archive or self.saver.out_dir.resolve()
         outputs = [self.archive] if self.archive else self.saver.paths
         rows = {
@@ -100,7 +101,9 @@ class RunReport:
             f"{format_size(size_of(self.stats.inputs))}",
             "Outputs": f"{self.saver.count} saved, {format_size(size_of(outputs))}, "
             f"in {saved_to}",
-            "Temp files": format_size(self.stats.temp_bytes),
+            "Temp files": (
+                "not measured" if temp_bytes is None else format_size(temp_bytes)
+            ),
         }
         title = f"{name}: {'failed' if error else 'finished'} after {took}"
         return "\n".join([title, *(f"{key:<12}{row}" for key, row in rows.items())])
