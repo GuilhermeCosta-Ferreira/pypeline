@@ -17,8 +17,9 @@ class TempStorage(Protocol):
         """Write `actor.object` and return a path the `Loader` can read it back from."""
         ...
 
-    def clear(self) -> None:
-        """Delete everything `put` wrote during the run."""
+    def clear(self) -> int:
+        """Delete everything `put` wrote during the run and return its size in bytes."""
+        ...
 
     def for_worker(self) -> Self:
         """Return a storage for one worker, sharing nothing with this one but still

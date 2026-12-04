@@ -47,6 +47,8 @@ package "Service Layer" #E8F5E9 {
         + verbose: int
         + pipeline: Pipeline
 
+        - _source: str
+
         + run(): None
     }
 
@@ -155,6 +157,7 @@ package "Model Domain Layer" #FFF8E1 {
                 + save_all_intermediates: bool
                 + save_points: list[SavePoint]
                 + compress: Compress | None
+                + report: bool
             }
             OutputSettings o-- SavePoint
             OutputSettings --> Compress
@@ -203,18 +206,20 @@ package "Model Domain Layer" #FFF8E1 {
             + temp_storage: TempStorage
             + progress: Progress
             + executor: Executor | None
+            + stats: RunStats
 
             + run(pipeline: Pipeline): None
             + run_singles(wave: Wave, actors: Actors, pipeline: Pipeline, label: str): Actors
             + run_globals(wave: Wave, actors: Actors, pipeline: Pipeline, label: str): Actors
             + run_stored(wave: Wave, pipeline: Pipeline, actor: ActorRecord): list[ActorRecord]
-            + run_worker(wave: Wave, pipeline: Pipeline, actor: ActorRecord): tuple[list[ActorRecord], Saver]
+            + run_worker(wave: Wave, pipeline: Pipeline, actor: ActorRecord): tuple[list[ActorRecord], Saver, RunStats]
             + run_item(wave: Wave, pipeline: Pipeline, actor: ActorRecord): list[ActorRecord]
         }
         Runner --> Saver
         Runner --> TempStorage
         Runner --> Loader
         Runner --> Progress
+        Runner --> RunStats
         !if ($SHOW_DEPENDENCIES == 1)
             Runner ..>  Actors
             Runner ..>  ActorRecord
@@ -235,7 +240,7 @@ package "Model Domain Layer" #FFF8E1 {
 
         interface TempStorage <<implemented>> {
             + put(actor: ActorRecord): Path
-            + clear(): None
+            + clear(): int
             + for_worker(): TempStorage
         }
         !if ($SHOW_DEPENDENCIES == 1)
@@ -263,6 +268,22 @@ package "Model Domain Layer" #FFF8E1 {
         class NoProgress <<implemented>> {
         }
         NoProgress --|> Progress
+
+
+        class RunStats <<implemented>> {
+            + inputs: list[Path]
+            + steps: defaultdict[int, list[float]]
+            + overhead: defaultdict[str, float]
+            + temp_bytes: int | None
+            + max_ram: int
+            + step_ram: dict[int, int]
+            + current_step: int | None
+
+            + time_step(idx: int): Generator[None]
+            + time_overhead(name: str): Generator[None]
+            + record_ram(size: int): None
+            + merge(worker: RunStats): None
+        }
 
 
         class Actors <<implemented>> {
@@ -295,6 +316,34 @@ package "Model Domain Layer" #FFF8E1 {
 'Adapter Layer'
 '=============================================================================='
 package "Adapter Layer" #E3F2FD {
+    class RunReport <<implemented>> {
+        + pipeline: Pipeline
+        + path: Path
+        + source: str
+        + workers: str
+        + stats: RunStats
+        + saver: FileSaver
+        + verbose: bool
+        + archive: Path | None
+        + started: datetime
+
+        + text(error: BaseException | None): str
+    }
+    RunReport --> RunStats
+    RunReport --> FileSaver
+    RunReport --> Pipeline
+
+
+    class RamSampler <<implemented>> {
+        + stats: RunStats
+        + enabled: bool
+        + interval: float
+        - _stop: Event
+        - _thread: Thread
+    }
+    RamSampler --> RunStats
+
+
     package "Runner IO"{
         class FileLoader <<implemented>> {
             + temp_fmt: TempFileFormat
@@ -394,6 +443,8 @@ package "Adapter Layer" #E3F2FD {
 Pypeline --> TempFileFormat
 !if ($SHOW_DEPENDENCIES == 1)
     Pypeline ..> ArchiveRegistry
+    Pypeline ..> RunReport
+    Pypeline ..> RamSampler
 !endif
 
 @enduml
