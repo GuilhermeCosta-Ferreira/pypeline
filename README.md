@@ -260,7 +260,7 @@ output:
 - For a folder, `depth` sets how many folder levels are read, counting the folder itself as 1 (the default); `null` reads every subfolder. Files and folders whose name starts with `.` are skipped unless `include_hidden_files` or `include_hidden_folders` is `true`.
 - Formats maps always go from extension to class name, in `input` and in `output` alike. One class can have several extensions; on output, it is saved once per extension.
 - A save point's own `fmts` override `output.fmts`. A step used more than once is picked with `occurrence` (counting from 1).
-- Only save points are written to `out_dir`, as `{class name}_{n}{extension}`, plus a `.log` file with the times, sizes and pipeline file of the run. Everything in between lives in temporary files that are deleted when the run ends.
+- Only save points are written to `out_dir`, as `{class name}_{n}{extension}`, plus a `.log` file with the times, RAM, sizes and pipeline file of the run. Everything in between lives in temporary files that are deleted when the run ends.
 
 ## 5. Run it
 
