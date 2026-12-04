@@ -248,6 +248,7 @@ output:
   fmts: {".txt": "Text", ".json": "TextStats"}  # extension -> actor class
   save_all_intermediates: false # not used yet, but required
   # compress: {fmt: .zip}       # also zip the outputs; keep_files: false keeps only the zip
+  # report: false               # no .log file about the run in out_dir
   save_points:
     - after: shout              # save this step's output
       subdir: shouted           # inside out_dir
@@ -259,7 +260,7 @@ output:
 - For a folder, `depth` sets how many folder levels are read, counting the folder itself as 1 (the default); `null` reads every subfolder. Files and folders whose name starts with `.` are skipped unless `include_hidden_files` or `include_hidden_folders` is `true`.
 - Formats maps always go from extension to class name, in `input` and in `output` alike. One class can have several extensions; on output, it is saved once per extension.
 - A save point's own `fmts` override `output.fmts`. A step used more than once is picked with `occurrence` (counting from 1).
-- Only save points are written to `out_dir`, as `{class name}_{n}{extension}`. Everything in between lives in temporary files that are deleted when the run ends.
+- Only save points are written to `out_dir`, as `{class name}_{n}{extension}`, plus a `.log` file with the times, sizes and pipeline file of the run. Everything in between lives in temporary files that are deleted when the run ends.
 
 ## 5. Run it
 
@@ -285,6 +286,7 @@ When it ends, it prints `Saved 4 output(s) to /path/to/my_project/results`, or l
 
 ```
 results/
+├── shout_and_count_2026-01-31_12-00-00.log
 ├── TextStats_3.json     {"n_texts": 3, "n_words": 9}
 └── shouted/
     ├── Text_0.txt       HELLO WORLD!!

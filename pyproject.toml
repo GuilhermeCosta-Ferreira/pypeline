@@ -54,6 +54,7 @@ disable = [
     "missing-class-docstring",
     "missing-function-docstring",
     "wrong-import-order",
+    "assignment-from-no-return",  # false positives on protocols; pyright checks it
 
 ]
 [tool.pylint.design]
