@@ -275,9 +275,13 @@ package "Model Domain Layer" #FFF8E1 {
             + steps: defaultdict[int, list[float]]
             + overhead: defaultdict[str, float]
             + temp_bytes: int | None
+            + max_ram: int
+            + step_ram: dict[int, int]
+            + current_step: int | None
 
             + time_step(idx: int): Generator[None]
             + time_overhead(name: str): Generator[None]
+            + record_ram(size: int): None
             + merge(worker: RunStats): None
         }
 
@@ -328,6 +332,16 @@ package "Adapter Layer" #E3F2FD {
     RunReport --> RunStats
     RunReport --> FileSaver
     RunReport --> Pipeline
+
+
+    class RamSampler <<implemented>> {
+        + stats: RunStats
+        + enabled: bool
+        + interval: float
+        - _stop: Event
+        - _thread: Thread
+    }
+    RamSampler --> RunStats
 
 
     package "Runner IO"{
@@ -430,6 +444,7 @@ Pypeline --> TempFileFormat
 !if ($SHOW_DEPENDENCIES == 1)
     Pypeline ..> ArchiveRegistry
     Pypeline ..> RunReport
+    Pypeline ..> RamSampler
 !endif
 
 @enduml
