@@ -26,6 +26,7 @@ from ..adaptors import (
     FileTempStorage,
     RichProgress,
     RunReport,
+    RamSampler,
     PipelineLoader,
 )
 from ..domain.runner import RunStats
@@ -121,8 +122,8 @@ class Pypeline:
         `verbose` is `0`. Logs a warning if nothing was saved.
         If the pipeline file sets `compress`, the outputs are archived once every step
         has run.
-        Unless the pipeline file sets `report: false`, a `.log` file with the times, sizes
-        and pipeline file of the run is written into `out_dir`, including when it fails.
+        Unless the pipeline file sets `report: false`, a `.log` file with the times, RAM,
+        sizes and pipeline file of the run is written into `out_dir`, including when it fails.
         Intermediate files are deleted when the run ends, including when it fails.
         Errors raised inside a step are not caught.
 
@@ -153,6 +154,7 @@ class Pypeline:
         # 1. Runs with a temp folder that is removed even on failure
         with (
             report,
+            RamSampler(report.stats, enabled=output.report),
             tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp,
             RichProgress(enabled=self.verbose > 0) as progress,
             worker_pool(count, self.backend, self.packages) as executor,
