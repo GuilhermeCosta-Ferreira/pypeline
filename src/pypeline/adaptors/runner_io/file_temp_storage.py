@@ -39,8 +39,10 @@ class FileTempStorage(TempStorage):
         self.fmt.write(actor.object, path)
         return path
 
-    def clear(self) -> None:
+    def clear(self) -> int:
+        size = sum(p.stat().st_size for p in self.root.rglob("*") if p.is_file())
         shutil.rmtree(self.root, ignore_errors=True)
+        return size
 
     def for_worker(self) -> Self:
         return type(self)(self.root / uuid4().hex, self.fmt)
