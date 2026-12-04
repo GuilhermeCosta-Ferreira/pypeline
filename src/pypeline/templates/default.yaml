@@ -20,6 +20,7 @@ output:
   fmts: {".txt": "Text"}        # extension -> actor class
   save_all_intermediates: false # not used yet, but required
   # compress: {fmt: .zip}       # also zip the outputs; keep_files: false keeps only the zip
+  # report: false               # no .log file about the run in out_dir
   save_points:
     - after: my_step            # save this step's output
       # subdir: my_step         # inside out_dir
