@@ -4,7 +4,7 @@ When contributing to this repository, please first discuss the change you wish t
 
 ## Pull Request Process
 
-1. Increase the version numbers in any examples files and the README.md to the new version that this Pull Request would represent. The versioning scheme we use is [SemVer](http://semver.org/).
+1. Do not change the version number in your Pull Request. It is bumped once before each release, based on all the Pull Requests merged since the last one. The versioning scheme we use is [SemVer](http://semver.org/).
 2. Using AI in the process is fine, but the PR still needs to hold to the same standard.
 
 ## Code Quality
