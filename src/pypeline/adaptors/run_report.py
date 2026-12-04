@@ -104,18 +104,21 @@ class RunReport:
             "Temp files": (
                 "not measured" if temp_bytes is None else format_size(temp_bytes)
             ),
+            "Max RAM": format_size(self.stats.max_ram),
         }
         title = f"{name}: {'failed' if error else 'finished'} after {took}"
         return "\n".join([title, *(f"{key:<12}{row}" for key, row in rows.items())])
 
     def steps(self) -> str:
         # 1. One row per step, in pipeline order
-        rows = [["Step", "Scope", "Runs", "Total", "Mean", "Slowest"]]
+        rows = [["Step", "Scope", "Runs", "Total", "Mean", "Slowest", "Max RAM"]]
         names, scopes = self.pipeline.steps_names, self.pipeline.steps_scope
         for idx, (name, scope) in enumerate(zip(names, scopes)):
             times = self.stats.steps.get(idx, [])
             numbers = [sum(times), sum(times) / len(times), max(times)] if times else []
             cells = [format_time(n) for n in numbers] or ["-"] * 3
+            ram = self.stats.step_ram.get(idx)
+            cells.append("-" if ram is None else format_size(ram))
             rows.append([f"{idx + 1} {name}", scope, str(len(times)), *cells])
 
         # 2. Pads every column to its widest cell
@@ -125,13 +128,19 @@ class RunReport:
             for row in rows
         ]
 
-        # 3. Time spent around the steps
+        # 3. Time spent around the steps, and how to read the numbers
         overhead = [f"{key} {format_time(s)}" for key, s in self.stats.overhead.items()]
+        lines.append("")
         if overhead:
-            lines += ["", "Outside the steps: " + ", ".join(overhead)]
+            lines.append("Outside the steps: " + ", ".join(overhead))
+        lines.append(
+            "Max RAM is what the whole program used during the step, not the step alone; "
+            "very short steps have none."
+        )
         if self.workers != "1":
             lines.append(
-                "With several workers, these times overlap and add up to more."
+                "With several workers, these times overlap and add up to more, and only "
+                "global steps have a Max RAM."
             )
         return "\n".join(lines)
 
