@@ -25,8 +25,10 @@ from ..adaptors import (
     FileSaver,
     FileTempStorage,
     RichProgress,
+    RunReport,
     PipelineLoader,
 )
+from ..domain.runner import RunStats
 from ..domain import Runner, Pipeline, PipelineBuilder
 
 logger = logging.getLogger(__name__)
@@ -101,11 +103,13 @@ class Pypeline:
     verbose: int = 1
 
     pipeline: Pipeline = field(init=False)
+    _source: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         check_workers(self.workers, self.backend)
         import_packages(self.packages)
         draft = PipelineLoader().read(self.path)
+        self._source = self.path.read_text(encoding="utf-8", errors="replace")
         self.pipeline = PipelineBuilder().build(draft)
         check_archive_format(self.pipeline)
 
@@ -117,6 +121,8 @@ class Pypeline:
         `verbose` is `0`. Logs a warning if nothing was saved.
         If the pipeline file sets `compress`, the outputs are archived once every step
         has run.
+        Unless the pipeline file sets `report: false`, a `.log` file with the times, sizes
+        and pipeline file of the run is written into `out_dir`, including when it fails.
         Intermediate files are deleted when the run ends, including when it fails.
         Errors raised inside a step are not caught.
 
@@ -133,12 +139,23 @@ class Pypeline:
         compress = output.compress
         saver = FileSaver(output.out_dir, output.fmts)
         saved_to = output.out_dir.resolve()
+        count = worker_count(self.workers)
+        report = RunReport(
+            pipeline=self.pipeline,
+            path=self.path,
+            source=self._source,
+            workers=f"{count} ({self.backend})" if count > 1 else "1",
+            stats=RunStats(),
+            saver=saver,
+            verbose=self.verbose > 0,
+        )
 
         # 1. Runs with a temp folder that is removed even on failure
         with (
+            report,
             tempfile.TemporaryDirectory(prefix="pypeline_", dir=self.temp_root) as tmp,
             RichProgress(enabled=self.verbose > 0) as progress,
-            worker_pool(self.workers, self.backend, self.packages) as executor,
+            worker_pool(count, self.backend, self.packages) as executor,
         ):
             runner = Runner(
                 loader=FileLoader(temp_fmt=self.temp_fmt),
@@ -146,13 +163,16 @@ class Pypeline:
                 temp_storage=FileTempStorage(root=Path(tmp), fmt=self.temp_fmt),
                 progress=progress,
                 executor=executor,
+                stats=report.stats,
             )
             runner.run(self.pipeline)
 
             # 2. Packs the outputs once they are all saved
             if compress and saver.count:
                 progress.start("Compressing", 1)
-                saved_to = saver.archive(compress.fmt, compress.keep_files)
+                with report.stats.time_overhead("compressing"):
+                    saved_to = saver.archive(compress.fmt, compress.keep_files)
+                report.archive = saved_to
                 progress.advance()
 
         # 3. Says where the results are
@@ -174,12 +194,15 @@ def import_packages(names: list[str]) -> None:
                 importlib.import_module(info.name)
 
 
+def worker_count(workers: int) -> int:
+    cores = os.process_cpu_count() or 1
+    return cores if workers == -1 else min(workers, cores)
+
+
 def worker_pool(
-    workers: int, backend: Backend, packages: list[str]
+    count: int, backend: Backend, packages: list[str]
 ) -> Executor | nullcontext[None]:
     """Pool of processes or threads, or a context giving `None` if one is enough."""
-    cores = os.process_cpu_count() or 1
-    count = cores if workers == -1 else min(workers, cores)
     if count == 1:
         return nullcontext()
     if backend == "threads":
